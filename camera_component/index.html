@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<style>
+body{font:16px system-ui;color:#edf3fa;margin:0}video{display:block;width:min(100%,420px);max-height:220px;background:#101827;margin-bottom:10px}button{padding:8px 14px;margin:4px;border-radius:8px}p{margin:6px 0}
+</style>
+<video id="preview" muted playsinline hidden></video>
+<button id="record">سجّل من الكاميرا</button>
+<button id="stop" disabled>أوقف التسجيل</button>
+<p id="status" role="status"></p>
+<script>
+const send = (type, body) => parent.postMessage({isStreamlitMessage:true,type,...body}, "*");
+const video = document.querySelector("video");
+const record = document.querySelector("#record");
+const stop = document.querySelector("#stop");
+const status = document.querySelector("#status");
+let recorder, stream, timer;
+function release() {
+  clearTimeout(timer);
+  stream?.getTracks().forEach(track => track.stop());
+  video.srcObject = null;
+  video.hidden = true;
+  send("streamlit:setFrameHeight", {height:90});
+  record.disabled = false;
+  stop.disabled = true;
+}
+record.onclick = async () => {
+  record.disabled = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640}},audio:false});
+    video.srcObject = stream;
+    video.hidden = false;
+    await video.play();
+    send("streamlit:setFrameHeight", {height:330});
+    const mimeType = ["video/webm;codecs=vp8", "video/mp4", "video/webm"].find(type => MediaRecorder.isTypeSupported(type));
+    recorder = new MediaRecorder(stream, mimeType ? {mimeType} : undefined);
+    const chunks = [];
+    recorder.ondataavailable = ({data}) => { if(data.size) chunks.push(data); };
+    recorder.onerror = () => { release(); status.textContent = "تعذّر إكمال التسجيل."; };
+    recorder.onstop = () => {
+      const mime = recorder.mimeType;
+      release();
+      if (!chunks.length) { status.textContent = "جرّب تسجيل مقطع أطول."; return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        send("streamlit:setComponentValue", {value:{mime,data:reader.result.split(",")[1]},dataType:"json"});
+        status.textContent = "التسجيل جاهز للتحليل.";
+      };
+      reader.readAsDataURL(new Blob(chunks, {type:mime}));
+    };
+    recorder.start();
+    stop.disabled = false;
+    status.textContent = "انطق العبارة الآن. يتوقف التسجيل تلقائيًا بعد ٥ ثوانٍ.";
+    timer = setTimeout(() => { if(recorder.state === "recording") recorder.stop(); }, 5000);
+  } catch {
+    release();
+    status.textContent = "الكاميرا غير متاحة. اسمح بالوصول عبر HTTPS أو localhost، أو ارفع ملف فيديو.";
+  }
+};
+stop.onclick = () => { if(recorder?.state === "recording") recorder.stop(); };
+addEventListener("pagehide", release);
+send("streamlit:componentReady",{apiVersion:1});
+send("streamlit:setFrameHeight",{height:90});
+</script>

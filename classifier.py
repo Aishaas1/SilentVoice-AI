@@ -19,9 +19,12 @@ class MotionClassifier:
     weights: np.ndarray
     intercept: np.ndarray
 
-    def predict(self, motion):
+    def predict(self, motion, min_margin=0):
         scores = (describe_motion(motion) - self.center) @ self.weights + self.intercept
-        return self.labels[int(np.argmax(scores))]
+        order = np.argsort(-scores, kind="stable")
+        if scores[order[0]] - scores[order[1]] < min_margin:
+            return None
+        return self.labels[int(order[0])]
 
 
 def train_classifier(examples):

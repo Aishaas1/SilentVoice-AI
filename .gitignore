@@ -5,3 +5,4 @@ __pycache__/
 *.avi
 *.webm
 silentvoice-profile*.json
+models/*.task
