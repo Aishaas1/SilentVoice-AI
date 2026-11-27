@@ -4,7 +4,8 @@ from pathlib import Path
 
 import streamlit as st
 
-from lipreading import extract_features, rank_phrases
+from lipreading import extract_features, predict_phrase
+from profiles import MAX_EXAMPLES, export_profile, import_profile
 
 st.set_page_config(page_title="SilentVoice AI", page_icon="🎞️")
 st.markdown("""<style>
@@ -30,7 +31,7 @@ if add:
     label = " ".join(phrase.split())
     if not label or not samples:
         st.error("اكتب العبارة واختر مقطعًا واحدًا على الأقل.")
-    elif len(examples) + len(samples) > 100:
+    elif len(examples) + len(samples) > MAX_EXAMPLES:
         st.error("يمكن حفظ ١٠٠ مثال في الجلسة.")
     else:
         for sample in samples:
@@ -45,9 +46,27 @@ labels = sorted({label for label, _ in examples})
 if labels:
     st.write("العبارات المسجّلة")
     st.write(" · ".join(f"{label} ({sum(name == label for name, _ in examples)})" for label in labels))
+    st.download_button(
+        "حمّل نسخة من الأمثلة",
+        data=export_profile(examples),
+        file_name="silentvoice-profile.json",
+        mime="application/json",
+    )
     if st.button("احذف أمثلة الجلسة"):
         examples.clear()
         st.rerun()
+
+with st.expander("استعد أمثلة محفوظة"):
+    st.caption("الاستعادة تستبدل أمثلة الجلسة الحالية بملف الأمثلة المحفوظ.")
+    profile = st.file_uploader("ملف الأمثلة", type=["json"], key="profile")
+    if st.button("استعد الأمثلة", disabled=profile is None):
+        try:
+            restored_examples = import_profile(profile.getvalue())
+        except ValueError as error:
+            st.error(str(error))
+        else:
+            examples[:] = restored_examples
+            st.rerun()
 
 st.subheader("٢. جرّب مقطعًا جديدًا")
 st.caption("أضف عبارتين مختلفتين على الأقل. استخدم مقطعًا جديدًا لنفس الشخص ومن زاوية التصوير نفسها.")
@@ -58,9 +77,9 @@ if st.button("تعرّف على العبارة", type="primary", disabled=len(la
     except ValueError as error:
         st.error(str(error))
     else:
-        ranked = rank_phrases(query, examples)
-        if ranked[0][1] >= .9 * ranked[1][1]:
+        prediction = predict_phrase(query, examples)
+        if prediction is None:
             st.warning("الحركة متشابهة بين أكثر من عبارة. جرّب تصوير المقطع مجددًا أو أضف أمثلة.")
         else:
             st.caption("العبارة الأقرب")
-            st.success(ranked[0][0])
+            st.success(prediction)

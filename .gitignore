@@ -4,3 +4,4 @@ __pycache__/
 *.mov
 *.avi
 *.webm
+silentvoice-profile*.json

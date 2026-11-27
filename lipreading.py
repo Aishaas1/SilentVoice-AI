@@ -68,3 +68,10 @@ def rank_phrases(query, examples):
         distance = float(np.sqrt(np.mean((query - sample) ** 2)))
         distances[label] = min(distance, distances.get(label, float("inf")))
     return sorted(distances.items(), key=lambda item: item[1])
+
+
+def predict_phrase(query, examples):
+    ranked = rank_phrases(query, examples)
+    if len(ranked) < 2 or ranked[0][1] >= .9 * ranked[1][1]:
+        return None
+    return ranked[0][0]
