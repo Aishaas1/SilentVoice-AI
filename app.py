@@ -4,6 +4,8 @@ from pathlib import Path
 
 import streamlit as st
 
+from classifier import train_classifier
+from experiment import compare_models
 from lipreading import extract_features, predict_phrase
 from profiles import MAX_EXAMPLES, export_profile, import_profile
 
@@ -70,6 +72,7 @@ with st.expander("استعد أمثلة محفوظة"):
 
 st.subheader("٢. جرّب مقطعًا جديدًا")
 st.caption("أضف عبارتين مختلفتين على الأقل. استخدم مقطعًا جديدًا لنفس الشخص ومن زاوية التصوير نفسها.")
+method = st.radio("طريقة التعرّف", ["مطابقة أقرب مثال", "المصنّف المدرّب"], horizontal=True)
 clip = st.file_uploader("مقطع التجربة", type=formats, key="query")
 if st.button("تعرّف على العبارة", type="primary", disabled=len(labels) < 2 or clip is None):
     try:
@@ -77,9 +80,31 @@ if st.button("تعرّف على العبارة", type="primary", disabled=len(la
     except ValueError as error:
         st.error(str(error))
     else:
-        prediction = predict_phrase(query, examples)
+        if method == "المصنّف المدرّب":
+            prediction = train_classifier(examples).predict(query)
+        else:
+            prediction = predict_phrase(query, examples)
         if prediction is None:
             st.warning("الحركة متشابهة بين أكثر من عبارة. جرّب تصوير المقطع مجددًا أو أضف أمثلة.")
         else:
             st.caption("العبارة الأقرب")
             st.success(prediction)
+
+
+st.subheader("٣. قارني طريقتَي التعرّف")
+st.caption("أضيفي ثلاث تسجيلات مختلفة على الأقل لكل عبارة. تُحجز مقاطع من كل عبارة للاختبار.")
+if st.button("شغّلي المقارنة", disabled=len(labels) < 2):
+    try:
+        train_count, test_count, matrices = compare_models(examples)
+    except ValueError as error:
+        st.error(str(error))
+    else:
+        st.write(f"مقاطع التدريب: {train_count} · مقاطع الاختبار: {test_count}")
+        for name, matrix in matrices.items():
+            st.markdown(f"**{name}**")
+            correct = sum(matrix[phrase, phrase] for phrase in labels)
+            st.metric("نسبة التعرف الصحيح", f"{correct / test_count:.0%}", f"{correct}/{test_count}")
+            st.table([
+                {"العبارة الفعلية": phrase, "العبارة المتوقعة": guess or "ملتبسة", "عدد المقاطع": count}
+                for (phrase, guess), count in matrix.items()
+            ])
