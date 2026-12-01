@@ -9,6 +9,7 @@ from browser_tools import decode_recording, record_video, speak_button
 from classifier import train_classifier
 from experiment import compare_models, compare_participants
 from lipreading import extract_features, predict_phrase
+from metrics import summarize_matrix
 from profiles import MAX_EXAMPLES, export_profile, read_profile
 
 st.set_page_config(page_title="SilentVoice AI", page_icon="🎞️")
@@ -134,12 +135,9 @@ if st.button("شغّلي المقارنة", disabled=len(labels) < 2):
         st.write(f"مقاطع التدريب: {train_count} · مقاطع الاختبار: {test_count}")
         for name, matrix in matrices.items():
             st.markdown(f"**{name}**")
-            correct = sum(matrix[phrase, phrase] for phrase in labels)
-            st.metric("نسبة التعرف الصحيح", f"{correct / test_count:.0%}", f"{correct}/{test_count}")
-            st.table([
-                {"العبارة الفعلية": phrase, "العبارة المتوقعة": guess or "ملتبسة", "عدد المقاطع": count}
-                for (phrase, guess), count in matrix.items()
-            ])
+            summary = summarize_matrix(matrix, labels)
+            st.metric("نسبة التعرف الصحيح", f"{summary['accuracy']:.0%}", f"F1 {summary['macro_f1']:.0%}")
+            st.table(summary["confusion"])
 
 
 st.subheader("٤. اختبري على مشارك جديد")
@@ -161,10 +159,7 @@ if st.button("قيّمي الأداء على المشاركين", disabled=len(l
         st.table(rows)
         for name, matrix in totals.items():
             total = sum(matrix.values())
-            correct = sum(matrix[phrase, phrase] for phrase in labels)
+            summary = summarize_matrix(matrix, labels)
             st.markdown(f"**{name}**")
-            st.metric("الدقة الإجمالية عبر المشاركين", f"{correct / total:.1%}")
-            st.table([
-                {"العبارة الفعلية": phrase, "النتيجة": guess or "ملتبسة", "العدد": count}
-                for (phrase, guess), count in sorted(matrix.items(), key=lambda item: -item[1])
-            ])
+            st.metric("الدقة الإجمالية عبر المشاركين", f"{summary['accuracy']:.1%}", f"F1 {summary['macro_f1']:.1%}")
+            st.table(summary["confusion"])
